@@ -6,6 +6,12 @@ import {
   ShowcaseProject,
   WorkspaceView,
 } from "./types/skillora";
+import {
+  fetchShowcaseProjects,
+  addShowcaseProject,
+  deleteShowcaseProject,
+  migrateLocalProjectsOnce,
+} from "./utils/showcase";
 import { LandingPage } from "./components/LandingPage";
 import { DashboardShell } from "./components/DashboardShell";
 import { CourseFinder } from "./components/modules/CourseFinder";
@@ -14,23 +20,12 @@ import { ProjectBuilder } from "./components/modules/ProjectBuilder";
 import { ProjectShowcase } from "./components/modules/ProjectShowcase";
 import { OpportunityHub } from "./components/modules/OpportunityHub";
 
-const STORAGE_KEY = "skillora_submitted_projects_v1";
 
-function loadLocalProjects(): ShowcaseProject[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as ShowcaseProject[]) : [];
-  } catch {
-    return [];
-  }
-}
 
 export default function App() {
   const [view, setView] = useState<WorkspaceView>("landing");
   const [submittedProjects, setSubmittedProjects] = useState<ShowcaseProject[]>(
-    () => loadLocalProjects()
+    []
   );
   const [builderPrefill, setBuilderPrefill] =
     useState<ProjectBuilderPrefill | null>(null);
@@ -38,12 +33,18 @@ export default function App() {
     useState<ShowcaseDraftPrefill | null>(null);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(submittedProjects));
-    } catch {
-      // Ignore storage quota errors cleanly
-    }
-  }, [submittedProjects]);
+    let cancelled = false;
+    (async () => {
+      await migrateLocalProjectsOnce();
+      const loaded = await fetchShowcaseProjects();
+      if (!cancelled && loaded) {
+        setSubmittedProjects(loaded);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleOpenModule = useCallback((module: ModuleId) => {
     setView(module);
@@ -62,12 +63,21 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
-  const handleAddProject = useCallback((project: ShowcaseProject) => {
-    setSubmittedProjects((prev) => [project, ...prev]);
-  }, []);
+  const handleAddProject = useCallback(
+    async (project: ShowcaseProject) => {
+      const saved = await addShowcaseProject(project);
+      if (saved) {
+        setSubmittedProjects((prev) => [saved, ...prev]);
+      }
+    },
+    []
+  );
 
-  const handleDeleteProject = useCallback((id: string) => {
-    setSubmittedProjects((prev) => prev.filter((p) => p.id !== id));
+  const handleDeleteProject = useCallback(async (id: string) => {
+    const ok = await deleteShowcaseProject(id);
+    if (ok) {
+      setSubmittedProjects((prev) => prev.filter((p) => p.id !== id));
+    }
   }, []);
 
   if (view === "landing") {

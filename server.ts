@@ -712,6 +712,178 @@ CRITICAL CURRENCY, PERSONALIZATION & ACCURACY GUIDELINES:
     }
   });
 
+  // 4. PROJECT SHOWCASE (Supabase-persisted submissions)
+  const SUPABASE_URL = process.env.VITE_SUPABASE_URL || "";
+  const SUPABASE_ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY || "";
+
+  function getSupabaseHeaders(): Record<string, string> {
+    if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+      throw Object.assign(new Error("SUPABASE_NOT_CONFIGURED"), { status: 500 });
+    }
+    return {
+      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+      apikey: SUPABASE_ANON_KEY,
+      "Content-Type": "application/json",
+    };
+  }
+
+  app.get("/api/showcase", async (_req: Request, res: Response) => {
+    try {
+      const headers = getSupabaseHeaders();
+      const upstream = await fetch(
+        `${SUPABASE_URL}/rest/v1/showcase_projects?select=*&order=created_at.desc`,
+        { headers }
+      );
+
+      if (!upstream.ok) {
+        const detail = await upstream.text();
+        console.error("Showcase read failed:", detail);
+        return res.status(500).json({
+          code: "SHOWCASE_READ_FAILED",
+          error: "Could not load showcase projects. Please try again.",
+        });
+      }
+
+      const rows = (await upstream.json()) as Array<Record<string, unknown>>;
+      return res.json({
+        projects: rows.map((row) => ({
+          id: String(row.id),
+          title: String(row.title),
+          author: String(row.author),
+          institution: String(row.institution),
+          category: String(row.category),
+          description: String(row.description),
+          technologies: Array.isArray(row.technologies) ? row.technologies : [],
+          imageUrl: String(row.image_url),
+          submittedAt: new Date(String(row.created_at)).toLocaleDateString(
+            "en-US",
+            { month: "short", day: "numeric", year: "numeric" }
+          ),
+          isSample: false,
+        })),
+      });
+    } catch (err) {
+      const errObj = err as { status?: number };
+      if (errObj?.status === 500 && (err as Error).message === "SUPABASE_NOT_CONFIGURED") {
+        return res.status(500).json({
+          code: "SUPABASE_NOT_CONFIGURED",
+          error: "Project storage is not configured. Please try again later.",
+        });
+      }
+      return res.status(500).json({
+        code: "SHOWCASE_READ_FAILED",
+        error: "Could not load showcase projects. Please try again.",
+      });
+    }
+  });
+
+  app.post("/api/showcase", async (req: Request, res: Response) => {
+    try {
+      const title = sanitizeString(req.body?.title, 180);
+      const author = sanitizeString(req.body?.author, 100) || "Student Builder";
+      const institution = sanitizeString(req.body?.institution, 150) || "Local Submission";
+      const category = sanitizeString(req.body?.category, 20);
+      const description = sanitizeString(req.body?.description, 2000);
+      const technologies = Array.isArray(req.body?.technologies)
+        ? req.body.technologies.map((t: unknown) => sanitizeString(t, 60)).filter(Boolean).slice(0, 12)
+        : [];
+      const imageUrl = isSafeHttpUrl(req.body?.imageUrl)
+        ? (req.body.imageUrl as string).trim()
+        : typeof req.body?.imageUrl === "string" && req.body.imageUrl.startsWith("data:image/")
+          ? req.body.imageUrl.slice(0, 3_000_000)
+          : "";
+
+      if (!title || !description || !imageUrl || technologies.length === 0) {
+        return res.status(400).json({
+          error: "Project title, description, cover image, and at least one technology are required.",
+        });
+      }
+      if (!["Hardware", "Software", "Hybrid"].includes(category)) {
+        return res.status(400).json({ error: "Invalid project category." });
+      }
+
+      const headers = getSupabaseHeaders();
+      const upstream = await fetch(
+        `${SUPABASE_URL}/rest/v1/showcase_projects`,
+        {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            title,
+            author,
+            institution,
+            category,
+            description,
+            technologies,
+            image_url: imageUrl,
+          }),
+        }
+      );
+
+      if (!upstream.ok) {
+        const detail = await upstream.text();
+        console.error("Showcase insert failed:", detail);
+        return res.status(500).json({
+          code: "SHOWCASE_INSERT_FAILED",
+          error: "Could not save your project. Please try again.",
+        });
+      }
+
+      return res.status(201).json({ ok: true });
+    } catch (err) {
+      const message = (err as Error).message;
+      if (message === "SUPABASE_NOT_CONFIGURED") {
+        return res.status(500).json({
+          code: "SUPABASE_NOT_CONFIGURED",
+          error: "Project storage is not configured. Please try again later.",
+        });
+      }
+      return res.status(500).json({
+        code: "SHOWCASE_INSERT_FAILED",
+        error: "Could not save your project. Please try again.",
+      });
+    }
+  });
+
+  app.delete("/api/showcase/:id", async (req: Request, res: Response) => {
+    try {
+      const id = sanitizeString(req.params?.id, 64);
+      const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      if (!uuidRe.test(id)) {
+        return res.status(400).json({ error: "Invalid project id." });
+      }
+
+      const headers = getSupabaseHeaders();
+      const upstream = await fetch(
+        `${SUPABASE_URL}/rest/v1/showcase_projects?id=eq.${id}`,
+        { method: "DELETE", headers }
+      );
+
+      if (!upstream.ok) {
+        const detail = await upstream.text();
+        console.error("Showcase delete failed:", detail);
+        return res.status(500).json({
+          code: "SHOWCASE_DELETE_FAILED",
+          error: "Could not remove the project. Please try again.",
+        });
+      }
+
+      return res.json({ ok: true });
+    } catch (err) {
+      const message = (err as Error).message;
+      if (message === "SUPABASE_NOT_CONFIGURED") {
+        return res.status(500).json({
+          code: "SUPABASE_NOT_CONFIGURED",
+          error: "Project storage is not configured. Please try again later.",
+        });
+      }
+      return res.status(500).json({
+        code: "SHOWCASE_DELETE_FAILED",
+        error: "Could not remove the project. Please try again.",
+      });
+    }
+  });
+
   // JSON 404 for unmatched /api/* endpoints so HTML SPA fallback never intercepts API calls
   app.use("/api", (_req: Request, res: Response) => {
     return res.status(404).json({ error: "API endpoint not found." });
