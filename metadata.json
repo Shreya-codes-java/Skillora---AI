@@ -1,0 +1,6 @@
+{
+  "name": "Skillora AI",
+  "description": "Learn. Build. Grow. Succeed. An AI-powered student platform connecting learners with courses, personalized career roadmaps, practical project blueprints, showcase portfolios, and opportunities.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
