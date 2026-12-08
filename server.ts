@@ -7,14 +7,14 @@ import {
   extractCourseQueryConcepts,
   hasConflictingPrimaryLanguage,
   hasExactToken,
-} from "./src/utils/courseRelevance";
+} from "./src/utils/courseRelevance.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
-const PRIMARY_MODEL = "gemini-4-hydrogen";
-const FALLBACK_MODEL = "gemini-3.1-flash-lite";
+const PRIMARY_MODEL = "gemini-2.5-flash";
+const FALLBACK_MODEL = "gemini-2.0-flash";
 const MODEL_TIMEOUT_MS = 22000;
 
 function getGeminiClient(): GoogleGenAI {
