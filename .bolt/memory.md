@@ -26,12 +26,13 @@
 - Database: `showcase_projects` table in Supabase (title, author, institution, category, description, technologies, cover image, submission date) with RLS. Server CRUD routes (list/create/delete) after the three AI endpoints, before the JSON 404 handler.
 - Frontend Project Showcase migrated from localStorage to database; one-time migration on first load, then cleanup.
 - Key security pattern confirmed: `GEMINI_API_KEY` is read only server-side; verified no frontend file or built bundle references it. All three features share one secured Gemini client.
-- **Environment constraint**: Bolt injects Secrets only into its managed dev server, not into manually spawned test servers — shell-side live tests report "key not configured" (expected safety check, not a bug). Offered `.env` fallback for self-run live testing.
+- `.gitignore` verified to exclude `.env` (`.env*` with `.env.example` allowed through) — safe for local `.env`.
+- Assistant cannot write secret values into `.env` itself (values never exposed to it by design); user must create `.env` with `GEMINI_API_KEY` plus Supabase vars (per `.env.example`), then restart preview. `.env` fallback exists for self-run live testing since Bolt injects Secrets only into its managed dev server.
 - Delete access open to all visitors (no auth); per-user ownership would require accounts — offered as next step.
 
 ## Open questions & assumptions
 
-- User saved `GEMINI_API_KEY` in Secrets; code and build verified, but **live end-to-end AI generation still unverified** — awaiting user to test the three features in the preview and report any red error panel (amber Demo Mode = key not flowing; results without amber banner = working).
+- **Live end-to-end AI generation still unverified.** A previous run was cut short by the free-token limit before the live test suite could run. Next turn: once user creates `.env` and restarts the preview, run full live tests for Course Finder, Career Roadmap, and Project Blueprint and report results (amber Demo Mode banner = key not flowing; no banner = working).
+- Typecheck and production build pass as of last run; Demo Mode fallbacks and database-backed Showcase confirmed intact.
 - Supabase showcase flow tested end-to-end (create, list, delete, validation) — passing.
-- Typecheck and production build pass as of last run.
-- Pending offer: add accounts/auth for per-user delete ownership.
+- Pending offers: add accounts/auth for per-user delete ownership.
